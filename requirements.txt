@@ -1,0 +1,12 @@
+flask==3.0.0
+python-dotenv==1.0.1
+flask-socketio==5.3.6
+python-socketio==5.10.0
+eventlet==0.35.1
+cryptography==42.0.0
+requests==2.31.0
+web3==6.15.0
+Pillow==10.2.0
+qrcode==7.4.2
+pytest==8.0.0
+pytest-mock==3.12.0

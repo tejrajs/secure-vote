@@ -1,0 +1,21 @@
+{
+    "name": "securevote-blockchain",
+    "version": "1.0.0",
+    "description": "SecureVote Election Blockchain System — Solidity contracts and Hardhat tooling",
+    "scripts": {
+        "compile": "npx hardhat compile",
+        "test": "npx hardhat test",
+        "deploy:local": "npx hardhat run scripts/deploy.js --network localhost",
+        "export-abis": "node scripts/export_abis.js",
+        "node": "npx hardhat node",
+        "clean": "npx hardhat clean"
+    },
+    "devDependencies": {
+        "@nomicfoundation/hardhat-toolbox": "^4.0.0",
+        "@openzeppelin/contracts": "^5.0.0",
+        "hardhat": "^2.20.0"
+    },
+    "engines": {
+        "node": ">=18.0.0"
+    }
+}

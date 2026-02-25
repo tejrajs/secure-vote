@@ -1,0 +1,27 @@
+FROM node:18-alpine
+
+WORKDIR /app
+
+# curl for health checks
+RUN apk add --no-cache curl
+
+# Install npm dependencies
+COPY package*.json ./
+RUN npm ci
+
+# Copy contracts, scripts, and config
+COPY contracts/ ./contracts/
+COPY scripts/deploy.js scripts/export_abis.js ./scripts/
+COPY hardhat.config.js ./
+
+# Compile contracts at build time so the image is ready to deploy immediately
+RUN npx hardhat compile
+
+RUN mkdir -p data blockchain_bridge/abis
+
+COPY docker/hardhat-entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 8545
+
+ENTRYPOINT ["/entrypoint.sh"]

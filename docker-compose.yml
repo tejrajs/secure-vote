@@ -1,0 +1,149 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SecureVote Election Blockchain System — Docker Compose
+#
+# Default stack (no profile):
+#   docker compose up
+#   Starts: central-server + booth-server
+#
+# With Ethereum (Hardhat local chain):
+#   docker compose --profile eth up
+#   Starts: hardhat-node + central-server + booth-server
+#
+# Interactive tools (run and remove):
+#   docker compose run --rm setup        # generate keys
+#   docker compose run --rm rep-node     # auditor CLI
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── Hardhat local Ethereum node (optional, profile: eth) ──────────────────
+  hardhat-node:
+    build:
+      context: .
+      dockerfile: Dockerfile.hardhat
+    profiles: ["eth"]
+    ports:
+      - "8545:8545"
+    volumes:
+      - ./data:/app/data
+      - abi_data:/app/blockchain_bridge/abis
+    networks:
+      - securevote
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - >
+          curl -sf -X POST http://localhost:8545
+          -H 'Content-Type: application/json'
+          -d '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}'
+          && ls /app/blockchain_bridge/abis/ElectionRegistry.json
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+
+  # ── Central aggregation server ────────────────────────────────────────────
+  central-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: python central_server/central_node.py
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./keys:/app/keys
+      - ./certs:/app/certs
+    env_file:
+      - .env.docker
+    environment:
+      - CENTRAL_SERVER_URL=http://central-server:8000
+    networks:
+      - securevote
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  # ── Booth (local) server ───────────────────────────────────────────────────
+  booth-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: python local_server/local_node.py
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./data:/app/data
+      - ./keys:/app/keys
+      - ./certs:/app/certs
+    env_file:
+      - .env.docker
+    environment:
+      - CENTRAL_SERVER_URL=http://central-server:8000
+      - ETH_RPC_URL=http://hardhat-node:8545
+    depends_on:
+      central-server:
+        condition: service_healthy
+    networks:
+      - securevote
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:5000/api/candidates"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  # ── One-time key generation (interactive, run with: docker compose run --rm setup) ──
+  setup:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: python scripts/setup.py
+    profiles: ["tools"]
+    volumes:
+      - ./data:/app/data
+      - ./keys:/app/keys
+    env_file:
+      - .env.docker
+    environment:
+      - CENTRAL_SERVER_URL=http://central-server:8000
+    networks:
+      - securevote
+    stdin_open: true
+    tty: true
+
+  # ── Representative / auditor node (interactive CLI) ───────────────────────
+  rep-node:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: python representative/rep_node.py
+    profiles: ["tools"]
+    volumes:
+      - ./data:/app/data
+      - ./keys:/app/keys
+    env_file:
+      - .env.docker
+    environment:
+      - CENTRAL_SERVER_URL=http://central-server:8000
+    networks:
+      - securevote
+    stdin_open: true
+    tty: true
+
+# ─────────────────────────────────────────────────────────────────────────────
+networks:
+  securevote:
+    driver: bridge
+
+volumes:
+  abi_data:
+    # Shared ABI files between hardhat-node and Python services (eth profile)
